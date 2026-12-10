@@ -1,0 +1,6 @@
+{
+  "name": "Califica",
+  "description": "Calculadora de notas académicas con ponderaciones por evaluación, simulación de nota necesaria y sesión persistente.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

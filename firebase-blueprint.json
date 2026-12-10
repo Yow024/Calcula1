@@ -1,0 +1,228 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private profile and default grading scale preferences for an authenticated student.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth user ID."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Display name of the student."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 200,
+          "description": "Verified email address (PII, owner-only access)."
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Profile avatar URL or empty string."
+        },
+        "defaultMaxGrade": {
+          "type": "number",
+          "description": "Preferred maximum grade scale (e.g., 10, 20, 100)."
+        },
+        "defaultPassingGrade": {
+          "type": "number",
+          "description": "Preferred minimum passing grade."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "email",
+        "photoURL",
+        "defaultMaxGrade",
+        "defaultPassingGrade",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Course": {
+      "title": "Course",
+      "description": "An academic course owned by a student with a configurable grading scale.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the student who owns this course."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Name of the course (e.g., Calculo Diferencial)."
+        },
+        "code": {
+          "type": "string",
+          "maxLength": 30,
+          "description": "Optional course code (e.g., MAT-101)."
+        },
+        "term": {
+          "type": "string",
+          "maxLength": 50,
+          "description": "Optional academic term or semester (e.g., 2026-II)."
+        },
+        "maxGrade": {
+          "type": "number",
+          "description": "Maximum possible grade for this course (e.g., 20, 10, 100)."
+        },
+        "passingGrade": {
+          "type": "number",
+          "description": "Minimum passing grade for this course."
+        },
+        "credits": {
+          "type": "number",
+          "description": "Academic credits for weighted GPA calculation."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "code",
+        "term",
+        "maxGrade",
+        "passingGrade",
+        "credits",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "GradeItem": {
+      "title": "GradeItem",
+      "description": "An evaluation component inside a course with a percentage weight and optional earned score.",
+      "type": "object",
+      "properties": {
+        "courseId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Parent course document ID."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the student who owns the parent course."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Evaluation name (e.g., Examen Uno)."
+        },
+        "weight": {
+          "type": "number",
+          "description": "Percentage weight of the item (0 to 100)."
+        },
+        "score": {
+          "type": "number",
+          "description": "Earned grade on the course scale, or null when not yet graded."
+        },
+        "order": {
+          "type": "integer",
+          "description": "Display order index within the course."
+        },
+        "groupId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Optional group identifier for repeatable or dynamically weighted evaluations."
+        },
+        "groupName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Base name of the evaluation group (e.g., Quiz, Examen)."
+        },
+        "groupMode": {
+          "type": "string",
+          "enum": ["dynamic", "fixed"],
+          "description": "Weight distribution mode: dynamic divides groupWeight equally, fixed assigns groupWeight to each item."
+        },
+        "groupWeight": {
+          "type": "number",
+          "description": "Configured group percentage (total for dynamic, per-item for fixed)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        }
+      },
+      "required": [
+        "courseId",
+        "ownerId",
+        "name",
+        "weight",
+        "score",
+        "order",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Owner-only private user profile and grading scale preferences."
+    },
+    "/courses/{courseId}": {
+      "schema": {
+        "$ref": "#/entities/Course"
+      },
+      "description": "Student-owned academic courses."
+    },
+    "/courses/{courseId}/items/{itemId}": {
+      "schema": {
+        "$ref": "#/entities/GradeItem"
+      },
+      "description": "Gradeable evaluation items and weights belonging to a course."
+    }
+  }
+}

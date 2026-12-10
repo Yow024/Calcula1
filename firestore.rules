@@ -1,0 +1,272 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny all by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Primitives ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isNumber(val) {
+      return val is int || val is float;
+    }
+
+    // --- Validation Blueprints (synchronized with firebase-blueprint.json) ---
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+        'uid', 'displayName', 'email', 'photoURL',
+        'defaultMaxGrade', 'defaultPassingGrade', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'uid', 'displayName', 'email', 'photoURL',
+        'defaultMaxGrade', 'defaultPassingGrade', 'createdAt', 'updatedAt'
+      ])
+      && data.uid is string
+      && data.uid.size() >= 1
+      && data.uid.size() <= 128
+      && data.uid.matches('^[a-zA-Z0-9_\\-]+$')
+      && data.uid == userId
+      && data.uid == request.auth.uid
+      && data.displayName is string
+      && data.displayName.size() >= 1
+      && data.displayName.size() <= 100
+      && data.email is string
+      && data.email.size() >= 3
+      && data.email.size() <= 200
+      && data.photoURL is string
+      && data.photoURL.size() <= 500
+      && isNumber(data.defaultMaxGrade)
+      && data.defaultMaxGrade > 0
+      && data.defaultMaxGrade <= 1000
+      && isNumber(data.defaultPassingGrade)
+      && data.defaultPassingGrade >= 0
+      && data.defaultPassingGrade <= data.defaultMaxGrade
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidCourse(data) {
+      return data.keys().hasAll([
+        'ownerId', 'name', 'code', 'term',
+        'maxGrade', 'passingGrade', 'credits', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'ownerId', 'name', 'code', 'term',
+        'maxGrade', 'passingGrade', 'credits', 'createdAt', 'updatedAt'
+      ])
+      && data.ownerId is string
+      && data.ownerId.size() >= 1
+      && data.ownerId.size() <= 128
+      && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+      && data.ownerId == request.auth.uid
+      && data.name is string
+      && data.name.size() >= 1
+      && data.name.size() <= 120
+      && data.code is string
+      && data.code.size() <= 30
+      && data.term is string
+      && data.term.size() <= 50
+      && isNumber(data.maxGrade)
+      && data.maxGrade > 0
+      && data.maxGrade <= 1000
+      && isNumber(data.passingGrade)
+      && data.passingGrade >= 0
+      && data.passingGrade <= data.maxGrade
+      && isNumber(data.credits)
+      && data.credits >= 0
+      && data.credits <= 50
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidGradeItemGroupFields(data) {
+      return (
+        !('groupId' in data) &&
+        !('groupName' in data) &&
+        !('groupMode' in data) &&
+        !('groupWeight' in data)
+      ) || (
+        'groupId' in data &&
+        'groupName' in data &&
+        'groupMode' in data &&
+        'groupWeight' in data &&
+        data.groupId is string &&
+        data.groupId.size() >= 1 &&
+        data.groupId.size() <= 128 &&
+        data.groupId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.groupName is string &&
+        data.groupName.size() >= 1 &&
+        data.groupName.size() <= 120 &&
+        data.groupMode in ['dynamic', 'fixed'] &&
+        isNumber(data.groupWeight) &&
+        data.groupWeight >= 0 &&
+        data.groupWeight <= 100
+      );
+    }
+
+    function isValidGradeItem(data, courseId) {
+      return data.keys().hasAll([
+        'courseId', 'ownerId', 'name', 'weight',
+        'score', 'order', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'courseId', 'ownerId', 'name', 'weight',
+        'score', 'order', 'createdAt', 'updatedAt',
+        'groupId', 'groupName', 'groupMode', 'groupWeight'
+      ])
+      && data.courseId is string
+      && data.courseId.size() >= 1
+      && data.courseId.size() <= 128
+      && data.courseId.matches('^[a-zA-Z0-9_\\-]+$')
+      && data.courseId == courseId
+      && data.ownerId is string
+      && data.ownerId.size() >= 1
+      && data.ownerId.size() <= 128
+      && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+      && data.ownerId == request.auth.uid
+      && data.name is string
+      && data.name.size() >= 1
+      && data.name.size() <= 120
+      && isNumber(data.weight)
+      && data.weight >= 0
+      && data.weight <= 100
+      && (data.score == null || (isNumber(data.score) && data.score >= 0 && data.score <= 1000))
+      && data.order is int
+      && data.order >= 0
+      && data.order <= 10000
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp
+      && isValidGradeItemGroupFields(data);
+    }
+
+    // --- Collection: users (PII strictly owner-only, no list) ---
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['defaultMaxGrade', 'defaultPassingGrade', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'defaultMaxGrade', 'defaultPassingGrade', 'updatedAt'])
+        );
+
+      allow delete: if false;
+    }
+
+    // --- Collection: courses ---
+    match /courses/{courseId} {
+      allow get: if isSignedIn()
+        && isValidId(courseId)
+        && existing().ownerId == request.auth.uid;
+
+      allow list: if isSignedIn()
+        && existing().ownerId == request.auth.uid;
+
+      allow create: if isVerifiedUser()
+        && isValidId(courseId)
+        && isValidCourse(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(courseId)
+        && existing().ownerId == request.auth.uid
+        && isValidCourse(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'code', 'term', 'maxGrade', 'passingGrade', 'credits', 'updatedAt'
+        ]);
+
+      allow delete: if isVerifiedUser()
+        && isValidId(courseId)
+        && existing().ownerId == request.auth.uid;
+
+      // --- Subcollection: items (Master Gate enforces parent course ownership) ---
+      match /items/{itemId} {
+        allow get: if isSignedIn()
+          && isValidId(courseId)
+          && isValidId(itemId)
+          && existing().ownerId == request.auth.uid
+          && get(/databases/$(database)/documents/courses/$(courseId)).data.ownerId == request.auth.uid;
+
+        // Secure list query without get() inside list (Cost-Optimization Clause)
+        allow list: if isSignedIn()
+          && existing().ownerId == request.auth.uid;
+
+        allow create: if isVerifiedUser()
+          && isValidId(courseId)
+          && isValidId(itemId)
+          && isValidGradeItem(incoming(), courseId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/courses/$(courseId))
+          && get(/databases/$(database)/documents/courses/$(courseId)).data.ownerId == request.auth.uid;
+
+        allow update: if isVerifiedUser()
+          && isValidId(courseId)
+          && isValidId(itemId)
+          && existing().ownerId == request.auth.uid
+          && isValidGradeItem(incoming(), courseId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().courseId == existing().courseId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['score', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['name', 'weight', 'order', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['weight', 'groupWeight', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['name', 'weight', 'score', 'order', 'updatedAt'])
+          )
+          && get(/databases/$(database)/documents/courses/$(courseId)).data.ownerId == request.auth.uid;
+
+        allow delete: if isVerifiedUser()
+          && isValidId(courseId)
+          && isValidId(itemId)
+          && existing().ownerId == request.auth.uid
+          && get(/databases/$(database)/documents/courses/$(courseId)).data.ownerId == request.auth.uid;
+      }
+    }
+  }
+}
