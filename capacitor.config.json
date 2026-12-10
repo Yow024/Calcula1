@@ -1,0 +1,6 @@
+{
+  "appId": "com.notas.app",
+  "appName": "Notas",
+  "webDir": "dist",
+  "bundledWebRuntime": false
+}
